@@ -22,7 +22,7 @@ import tensorflow as tf
 from sklearn.model_selection import train_test_split
 
 from src.config import ExperimentConfig
-from src.training import TrainingContext
+from src.context import TrainingContext
 
 ArrayLike = Union[np.ndarray, Sequence[str]]
 

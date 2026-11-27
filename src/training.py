@@ -1,10 +1,10 @@
-from typing import List, Tuple, Optional, Set
+from typing import List, Tuple, Optional
 from pathlib import Path
-from dataclasses import dataclass, field
 
 import numpy as np
 import tensorflow as tf
 
+from src.context import TrainingContext
 from src.config import ExperimentConfig
 from src.data_loader import (
     DataBundle, make_dataset
@@ -17,13 +17,6 @@ from src.models import (
     custom_objects
 )
 
-@dataclass
-class TrainingContext:
-    active_method_name: Optional[str] = None
-    active_method_dir: Optional[Path] = None
-    active_fit_counter: int = 0
-
-    logged_batch_caps: Set[Tuple[str, Optional[str], int, int, bool]] = field(default_factory=set)
 
 # =============================================================================
 # Original Model Management (Load or Train)
@@ -44,7 +37,7 @@ def load_or_train_original(
     else:
         print(f"Checkpoint not found. Training a fresh ResNet-18 model for {cfg.original_epochs} epochs...")
         model = build_resnet18(bundle.input_shape, bundle.num_classes)
-        sample_ds = make_dataset(bundle.train_items[:16], bundle.train_labels[:16], bundle, 16, False, False, False, seed)
+        sample_ds = make_dataset(bundle.train_items[:16], bundle.train_labels[:16], bundle, ctx, cfg, 16, False, False, False, seed)
         sample_x, _ = next(iter(sample_ds))
 
         output_is_logits = infer_output_is_logits(model, sample_x, True)
