@@ -57,7 +57,7 @@ from src.utils import (
     stage_status_path
 )
 
-from src.training import load_or_train_original, TrainingContext
+from src.training import load_or_train_original, TrainingContext, train_supervised
 from src.proxy_generation import generate_class_proxies
 from src.representation_audit import (
     stratified_indices, 
@@ -72,6 +72,7 @@ from src.metrics import (
     peak_gpu_memory_mb,
     evaluate_membership_inference,
     evaluate_utility,
+    parameter_change_statistics_from_weights
 )
 
 V7_AUDIT_VERSION = 7
@@ -124,7 +125,7 @@ def build_method(
     raise ValueError(f"Unknown method: {method}")
 
 # =============================================================================
-# Per-Seed Experiment Pipeline
+# Per-seed experiment setup
 # =============================================================================
 def prepare_seed(cfg: ExperimentConfig, ctx:TrainingContext, seed: int, force_proxy: bool = False) -> Dict[str, Path]:
     reset_tensorflow(seed)
@@ -188,126 +189,9 @@ def prepare_all_seeds(cfg: ExperimentConfig, ctx:TrainingContext, seeds: Optiona
         print("=" * 90)
         prepare_seed(cfg, ctx, seed)
 
-####################
-def parameter_change_statistics_from_weights(
-    original_weights: Sequence[np.ndarray],
-    changed_weights: Sequence[np.ndarray],
-    tolerance: float = 1e-7,
-) -> Dict[str, float]:
-    if len(original_weights) != len(changed_weights):
-        return {
-            "changed_parameter_fraction": float("nan"),
-            "relative_l2_parameter_change": float("nan"),
-        }
-    total = 0
-    changed_count = 0
-    squared_delta = 0.0
-    squared_original = 0.0
-    for before, after in zip(original_weights, changed_weights):
-        before64 = np.asarray(before, dtype=np.float64)
-        after64 = np.asarray(after, dtype=np.float64)
-        delta = after64 - before64
-        total += delta.size
-        changed_count += int(np.count_nonzero(np.abs(delta) > tolerance))
-        squared_delta += float(np.sum(delta ** 2))
-        squared_original += float(np.sum(before64 ** 2))
-    return {
-        "changed_parameter_fraction": float(changed_count / max(total, 1)),
-        "relative_l2_parameter_change": float(
-            math.sqrt(squared_delta) / max(math.sqrt(squared_original), 1e-12)
-        ),
-    }
-
-def method_artifact_quality_issue(
-    method: str,
-    utility_path: Path,
-) -> Optional[str]:
-    if method != "scrub" or not utility_path.exists():
-        return None
-    try:
-        utility = pd.read_csv(utility_path)
-        if utility.empty:
-            return "empty utility file"
-        retained = float(utility.iloc[0]["retained_accuracy"])
-        overall = float(utility.iloc[0]["overall_accuracy"])
-        if retained < 0.20 or overall < 0.20:
-            return (
-                "collapsed SCRUB artifact detected "
-                f"(retained_accuracy={retained:.4f}, overall_accuracy={overall:.4f})"
-            )
-    except Exception as exc:
-        return f"unreadable SCRUB utility file: {exc!r}"
-    return None
-
-def archive_invalid_method_artifacts(
-    run_dir: Path,
-    method: str,
-) -> Path:
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    archive_dir = run_dir / "invalidated_v7" / f"{method}_{timestamp}"
-    archive_dir.mkdir(parents=True, exist_ok=True)
-
-    candidates = [
-        method_model_path(run_dir, method),
-        run_dir / "metrics" / f"{method}_utility.csv",
-        run_dir / "metrics" / f"{method}_mia.csv",
-        run_dir / "metrics" / f"{method}_runtime.csv",
-        run_dir / "metrics" / f"{method}_per_class.csv",
-        run_dir / "metrics" / f"{method}_metadata.json",
-        run_dir / "features" / f"{method}.npz",
-        run_dir / "features" / f"{method}_probs.npz",
-    ]
-    for source in candidates:
-        if source.exists() and method != "original":
-            shutil.move(str(source), str(archive_dir / source.name))
-
-    stage_dir = method_stage_dir(run_dir, method)
-    if stage_dir.exists():
-        shutil.move(str(stage_dir), str(archive_dir / stage_dir.name))
-    return archive_dir
-
-def v6_resume_report(
-    cfg: ExperimentConfig,
-    seed: int,
-) -> pd.DataFrame:
-    run_dir = seed_dir(cfg, seed)
-    rows: List[Dict[str, object]] = []
-    for method in cfg.enabled_methods:
-        model_path = method_model_path(run_dir, method)
-        utility_path = method_metric_path(run_dir, method, "utility")
-        mia_path = method_metric_path(run_dir, method, "mia")
-        runtime_path = method_metric_path(run_dir, method, "runtime")
-        class_path = method_metric_path(run_dir, method, "per_class")
-        issue = method_artifact_quality_issue(method, utility_path)
-        complete = all(
-            path.exists()
-            for path in (model_path, utility_path, mia_path, runtime_path, class_path)
-        ) and issue is None
-        if complete:
-            state = "complete"
-        elif model_path.exists() and issue is None:
-            state = "model_saved_evaluation_pending"
-        elif issue is not None:
-            state = "invalid_will_be_rebuilt"
-        elif method_stage_dir(run_dir, method).exists():
-            state = "checkpoint_or_partial_stage"
-        else:
-            state = "not_started"
-        rows.append({
-            "seed": seed,
-            "method": method,
-            "state": state,
-            "model": model_path.exists(),
-            "utility": utility_path.exists(),
-            "mia": mia_path.exists(),
-            "runtime": runtime_path.exists(),
-            "per_class": class_path.exists(),
-            "issue": issue or "",
-        })
-    frame = pd.DataFrame(rows)
-    display(frame)
-    return frame
-
+# =============================================================================
+# Method execution
+# =============================================================================
 def run_one_method(
     cfg: ExperimentConfig,
     ctx: TrainingContext,
@@ -599,29 +483,58 @@ def run_method_for_seeds(
         print("=" * 90)
         run_one_method(cfg, ctx, seed, method, force=force)
 
-def status_dashboard(
-    cfg: ExperimentConfig,
-    seeds: Optional[Sequence[int]] = None,
-) -> pd.DataFrame:
-    rows: List[Dict[str, object]] = []
-    for seed in tuple(seeds or cfg.seeds):
-        for stage in ("prepare",) + cfg.enabled_methods:
-            path = stage_status_path(cfg, seed, stage)
-            if path.exists():
-                payload = json.loads(path.read_text(encoding="utf-8"))
-                rows.append({
-                    "seed": seed,
-                    "stage": stage,
-                    "state": payload.get("state", "unknown"),
-                    "updated_at": payload.get("updated_at", ""),
-                    "error": payload.get("error", ""),
-                })
-            else:
-                rows.append({"seed": seed, "stage": stage, "state": "not_started", "updated_at": "", "error": ""})
-    frame = pd.DataFrame(rows)
-    display(frame)
-    return frame
-#########################
+# =============================================================================
+# Artifact validation and recovery
+# =============================================================================
+
+
+def method_artifact_quality_issue(
+    method: str,
+    utility_path: Path,
+) -> Optional[str]:
+    if method != "scrub" or not utility_path.exists():
+        return None
+    try:
+        utility = pd.read_csv(utility_path)
+        if utility.empty:
+            return "empty utility file"
+        retained = float(utility.iloc[0]["retained_accuracy"])
+        overall = float(utility.iloc[0]["overall_accuracy"])
+        if retained < 0.20 or overall < 0.20:
+            return (
+                "collapsed SCRUB artifact detected "
+                f"(retained_accuracy={retained:.4f}, overall_accuracy={overall:.4f})"
+            )
+    except Exception as exc:
+        return f"unreadable SCRUB utility file: {exc!r}"
+    return None
+
+def archive_invalid_method_artifacts(
+    run_dir: Path,
+    method: str,
+) -> Path:
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    archive_dir = run_dir / "invalidated_v7" / f"{method}_{timestamp}"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+
+    candidates = [
+        method_model_path(run_dir, method),
+        run_dir / "metrics" / f"{method}_utility.csv",
+        run_dir / "metrics" / f"{method}_mia.csv",
+        run_dir / "metrics" / f"{method}_runtime.csv",
+        run_dir / "metrics" / f"{method}_per_class.csv",
+        run_dir / "metrics" / f"{method}_metadata.json",
+        run_dir / "features" / f"{method}.npz",
+        run_dir / "features" / f"{method}_probs.npz",
+    ]
+    for source in candidates:
+        if source.exists() and method != "original":
+            shutil.move(str(source), str(archive_dir / source.name))
+
+    stage_dir = method_stage_dir(run_dir, method)
+    if stage_dir.exists():
+        shutil.move(str(stage_dir), str(archive_dir / stage_dir.name))
+    return archive_dir
 
 def migrate_existing_mia_outputs_v7(
     cfg: ExperimentConfig,
@@ -884,6 +797,74 @@ def upgrade_seed_to_v7(
     else:
         print("No existing retraining continuation requested for this seed.")
     print("v7 seed upgrade complete.")
+
+# =============================================================================
+# Reporting and status
+# =============================================================================
+def v6_resume_report(
+    cfg: ExperimentConfig,
+    seed: int,
+) -> pd.DataFrame:
+    run_dir = seed_dir(cfg, seed)
+    rows: List[Dict[str, object]] = []
+    for method in cfg.enabled_methods:
+        model_path = method_model_path(run_dir, method)
+        utility_path = method_metric_path(run_dir, method, "utility")
+        mia_path = method_metric_path(run_dir, method, "mia")
+        runtime_path = method_metric_path(run_dir, method, "runtime")
+        class_path = method_metric_path(run_dir, method, "per_class")
+        issue = method_artifact_quality_issue(method, utility_path)
+        complete = all(
+            path.exists()
+            for path in (model_path, utility_path, mia_path, runtime_path, class_path)
+        ) and issue is None
+        if complete:
+            state = "complete"
+        elif model_path.exists() and issue is None:
+            state = "model_saved_evaluation_pending"
+        elif issue is not None:
+            state = "invalid_will_be_rebuilt"
+        elif method_stage_dir(run_dir, method).exists():
+            state = "checkpoint_or_partial_stage"
+        else:
+            state = "not_started"
+        rows.append({
+            "seed": seed,
+            "method": method,
+            "state": state,
+            "model": model_path.exists(),
+            "utility": utility_path.exists(),
+            "mia": mia_path.exists(),
+            "runtime": runtime_path.exists(),
+            "per_class": class_path.exists(),
+            "issue": issue or "",
+        })
+    frame = pd.DataFrame(rows)
+    display(frame)
+    return frame
+
+def status_dashboard(
+    cfg: ExperimentConfig,
+    seeds: Optional[Sequence[int]] = None,
+) -> pd.DataFrame:
+    rows: List[Dict[str, object]] = []
+    for seed in tuple(seeds or cfg.seeds):
+        for stage in ("prepare",) + cfg.enabled_methods:
+            path = stage_status_path(cfg, seed, stage)
+            if path.exists():
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                rows.append({
+                    "seed": seed,
+                    "stage": stage,
+                    "state": payload.get("state", "unknown"),
+                    "updated_at": payload.get("updated_at", ""),
+                    "error": payload.get("error", ""),
+                })
+            else:
+                rows.append({"seed": seed, "stage": stage, "state": "not_started", "updated_at": "", "error": ""})
+    frame = pd.DataFrame(rows)
+    display(frame)
+    return frame
 
 # =============================================================================
 # Representation Audit Pipeline

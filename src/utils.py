@@ -64,7 +64,10 @@ def array_memory_mb(*arrays: np.ndarray) -> float:
     )
     return float(total_bytes / (1024 ** 2))
 
-# ==================================
+
+# =============================================================================
+# Time and Atomic File Utilities
+# =============================================================================
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -80,6 +83,10 @@ def atomic_write_dataframe(path: Path, frame: pd.DataFrame) -> None:
     frame.to_csv(temporary, index=False)
     temporary.replace(path)
 
+
+# =============================================================================
+# Experiment Configuration and Path Utilities
+# =============================================================================
 def config_fingerprint(cfg: ExperimentConfig) -> str:
     payload = asdict(cfg)
     payload.pop("results_root", None)
@@ -107,11 +114,10 @@ def set_stage_status(cfg: ExperimentConfig, seed: int, stage: str, state: str, *
         **extra,
     }
     atomic_write_json(stage_status_path(cfg, seed, stage), payload)
-# ==================================
 
 
 # =============================================================================
-# Model & File Storage Utilities
+# Model and Experiment Artifact Utilities
 # =============================================================================
 def method_model_path(run_dir: Path, method: str) -> Path:
     if method == "original":

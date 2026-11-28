@@ -1,8 +1,8 @@
 # ScrubRef-Rep: Representation-aware Class-level Machine Unlearning for Enhanced Privacy
 
-[![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-nd/4.0/)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8%20+-blue.svg)](https://www.python.org/)
-[![Framework: TensorFlow/Keras](https://img.shields.io/badge/Framework-TensorFlow%2F2.x-orange.svg)](https://www.tensorflow.org/)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+![Python: 3.12.13](https://img.shields.io/badge/Python-3.12.13-blue.svg)
+![TensorFlow: 2.20.0](https://img.shields.io/badge/TensorFlow-2.20.0-FF6F00.svg)
 
 Official experimental pipeline and reproduction package for **"ScrubRef-Rep: Representation-aware class-level machine unlearning for enhanced privacy"**.
 

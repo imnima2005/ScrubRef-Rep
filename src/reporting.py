@@ -32,6 +32,10 @@ METHOD_ROLE = {
     "ssd": "SSD baseline",
 }
 
+
+# =============================================================================
+# File and row reading utilities
+# =============================================================================
 def _read_single_row(path: Path) -> dict:
     if not path.exists():
         raise FileNotFoundError(path)
@@ -40,6 +44,9 @@ def _read_single_row(path: Path) -> dict:
         raise RuntimeError(f"Empty result file: {path}")
     return frame.iloc[0].to_dict()
 
+# =============================================================================
+# Publication archiving and packaging
+# =============================================================================
 def create_publication_zip(
     cfg: ExperimentConfig,
     aggregate_dir: Path,

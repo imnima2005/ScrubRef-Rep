@@ -66,7 +66,7 @@ def load_or_train_original(
     return model, output_is_logits, source
 
 # =============================================================================
-# Supervised Compilation & Training Routines
+# Supervised Model Compilation and Training
 # =============================================================================
 def compile_supervised(model: tf.keras.Model, output_is_logits: bool, learning_rate: float) -> None:
     model.compile(

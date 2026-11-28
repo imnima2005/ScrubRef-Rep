@@ -15,6 +15,7 @@ from src.models import output_to_probs
 from src.data_loader import make_dataset, DataBundle, UnlearningSplit
 from src.training import TrainingContext
 from src.config import ExperimentConfig
+
 # =============================================================================
 # Calibration Metrics
 # =============================================================================
@@ -33,7 +34,6 @@ def expected_calibration_error(y_true: np.ndarray, probs: np.ndarray, bins: int 
 def brier_multiclass(y_true: np.ndarray, probs: np.ndarray, num_classes: int) -> float:
     one_hot = np.eye(num_classes, dtype=np.float64)[y_true]
     return float(np.mean(np.sum((probs - one_hot) ** 2, axis=1)))
-
 # =============================================================================
 # Prediction and Utility Metrics
 # =============================================================================
@@ -249,6 +249,35 @@ def parameter_change_statistics(original: tf.keras.Model, changed: tf.keras.Mode
     return {
         "changed_parameter_fraction": float(changed_count / max(total, 1)),
         "relative_l2_parameter_change": float(math.sqrt(squared_delta) / max(math.sqrt(squared_original), 1e-12)),
+    }
+
+def parameter_change_statistics_from_weights(
+    original_weights: Sequence[np.ndarray],
+    changed_weights: Sequence[np.ndarray],
+    tolerance: float = 1e-7,
+) -> Dict[str, float]:
+    if len(original_weights) != len(changed_weights):
+        return {
+            "changed_parameter_fraction": float("nan"),
+            "relative_l2_parameter_change": float("nan"),
+        }
+    total = 0
+    changed_count = 0
+    squared_delta = 0.0
+    squared_original = 0.0
+    for before, after in zip(original_weights, changed_weights):
+        before64 = np.asarray(before, dtype=np.float64)
+        after64 = np.asarray(after, dtype=np.float64)
+        delta = after64 - before64
+        total += delta.size
+        changed_count += int(np.count_nonzero(np.abs(delta) > tolerance))
+        squared_delta += float(np.sum(delta ** 2))
+        squared_original += float(np.sum(before64 ** 2))
+    return {
+        "changed_parameter_fraction": float(changed_count / max(total, 1)),
+        "relative_l2_parameter_change": float(
+            math.sqrt(squared_delta) / max(math.sqrt(squared_original), 1e-12)
+        ),
     }
 
 def peak_gpu_memory_mb() -> float:

@@ -297,6 +297,9 @@ def scrubref_train(
     }
     return student, metadata
 
+# =============================================================================
+# Prediction and Distribution Utilities
+# =============================================================================
 def confidence_clamp(
     model: tf.keras.Model,
     proxies: np.ndarray,
@@ -332,7 +335,6 @@ def confidence_clamp(
             optimizer.apply_gradients(zip(gradients, model.trainable_variables))
     return model
 
-### new
 def masked_distribution(
     output: tf.Tensor,
     output_is_logits: bool,
@@ -346,6 +348,14 @@ def masked_distribution(
     probs = probs * mask
     return probs / tf.maximum(tf.reduce_sum(probs, axis=-1, keepdims=True), 1e-7)
 
+def categorical_ce_from_output(targets: tf.Tensor, output: tf.Tensor, output_is_logits: bool) -> tf.Tensor:
+    if output_is_logits:
+        return tf.reduce_mean(tf.keras.losses.categorical_crossentropy(targets, output, from_logits=True))
+    return tf.reduce_mean(tf.keras.losses.categorical_crossentropy(targets, tf.clip_by_value(output, 1e-7, 1.0), from_logits=False))
+
+# =============================================================================
+# Batch Mixing Utilities
+# =============================================================================
 def mixup_batch(images: tf.Tensor, labels: tf.Tensor, num_classes: int, alpha: float) -> Tuple[tf.Tensor, tf.Tensor]:
     labels_one_hot = tf.one_hot(labels, num_classes, dtype=tf.float32)
     if alpha <= 0.0:
@@ -358,11 +368,9 @@ def mixup_batch(images: tf.Tensor, labels: tf.Tensor, num_classes: int, alpha: f
     mixed_labels = lam * labels_one_hot + (1.0 - lam) * tf.gather(labels_one_hot, permutation)
     return mixed_images, mixed_labels
 
-def categorical_ce_from_output(targets: tf.Tensor, output: tf.Tensor, output_is_logits: bool) -> tf.Tensor:
-    if output_is_logits:
-        return tf.reduce_mean(tf.keras.losses.categorical_crossentropy(targets, output, from_logits=True))
-    return tf.reduce_mean(tf.keras.losses.categorical_crossentropy(targets, tf.clip_by_value(output, 1e-7, 1.0), from_logits=False))
-
+# =============================================================================
+# Unlearning Metrics and Gradient Utilities
+# =============================================================================
 def forgot_mass(probs: tf.Tensor, forget_classes: Sequence[int]) -> tf.Tensor:
     selected = tf.gather(probs, tf.convert_to_tensor(forget_classes, dtype=tf.int32), axis=1)
     return tf.reduce_sum(selected, axis=1)
@@ -380,6 +388,9 @@ def gradient_global_norm(gradients: Sequence[Optional[tf.Tensor]]) -> tf.Tensor:
     valid = [tf.cast(g, tf.float32) for g in gradients if g is not None]
     return tf.linalg.global_norm(valid) if valid else tf.constant(0.0, tf.float32)
 
+# =============================================================================
+# Logit Surgery
+# =============================================================================
 def apply_logit_surgery(
     model: tf.keras.Model,
     num_classes: int,

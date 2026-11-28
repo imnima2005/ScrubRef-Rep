@@ -2,7 +2,6 @@ import hashlib
 import os
 import pickle
 import shutil
-import subprocess
 import tempfile
 
 
@@ -15,7 +14,7 @@ import tarfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import List, Sequence, Tuple, Union, Optional
+from typing import List, Sequence, Tuple, Union
 
 import numpy as np
 import tensorflow as tf
@@ -112,6 +111,83 @@ def ensure_imagewoof(root: str | Path = "./data") -> Path:
 
     print(f"ImageWoof ready at: {dataset_dir}")
     return dataset_dir
+
+def ensure_cifar100(root: str | Path = "./data") -> Path:
+    """Ensures CIFAR-100 dataset is downloaded, verified, and extracted."""
+
+    CIFAR100_MD5 = "eb9058c3a382ffc7106e4002c42a8d85"
+    CIFAR100_REQUIRED_FILES = ("train", "test", "meta")
+    CIFAR100_MIRRORS = [
+        "https://huggingface.co/datasets/nakroy/cifar100-python/resolve/main/cifar-100-python.tar.gz",
+        "https://data.brainchip.com/dataset-mirror/cifar100/cifar-100-python.tar.gz"
+    ]
+
+    cifar100_dir = Path(root).resolve() / "cifar100"
+    extracted_dir = cifar100_dir / "cifar-100-python"
+    archive_path = cifar100_dir / "cifar-100-python.tar.gz"
+
+    # 1. Quick check: Return if already extracted and valid
+    if extracted_dir.is_dir() and all((extracted_dir / f).is_file() for f in CIFAR100_REQUIRED_FILES):
+        return extracted_dir
+
+    cifar100_dir.mkdir(parents=True, exist_ok=True)
+
+    # 2. Check existing archive MD5 or download from mirrors
+    def is_archive_valid(path: Path) -> bool:
+        if not path.is_file():
+            return False
+        digest = hashlib.md5()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest() == CIFAR100_MD5
+
+    if not is_archive_valid(archive_path):
+        archive_path.unlink(missing_ok=True)
+        downloaded = False
+        for url in CIFAR100_MIRRORS:
+            try:
+                print(f"Downloading CIFAR-100 from mirror: {url}")
+                urllib.request.urlretrieve(url, archive_path)
+                if is_archive_valid(archive_path):
+                    downloaded = True
+                    break
+                else:
+                    print("MD5 mismatch; trying next mirror...")
+                    archive_path.unlink(missing_ok=True)
+            except Exception as e:
+                print(f"Failed to download from {url}: {e}")
+                archive_path.unlink(missing_ok=True)
+
+        if not downloaded:
+            raise RuntimeError("Failed to download a valid CIFAR-100 archive from all mirrors.")
+
+    # 3. Safe extraction to a temporary directory before replacing target
+    print(f"Extracting CIFAR-100 into: {cifar100_dir}")
+    with tempfile.TemporaryDirectory(prefix="cifar100_tmp_", dir=cifar100_dir) as tmp_dir:
+        staging_dir = Path(tmp_dir)
+
+        with tarfile.open(archive_path, "r:gz") as tar:
+            for member in tar.getmembers():
+                if "\\" in member.name or PurePosixPath(member.name).is_absolute() or ".." in PurePosixPath(member.name).parts:
+                    raise RuntimeError(f"Unsafe path in archive: {member.name}")
+                dest = (staging_dir / member.name).resolve()
+                if not dest.is_relative_to(staging_dir.resolve()):
+                    raise RuntimeError(f"Path traversal detected: {member.name}")
+
+            tar.extractall(staging_dir)
+
+        staged_extracted = staging_dir / "cifar-100-python"
+        if not (staged_extracted.is_dir() and all((staged_extracted / f).is_file() for f in CIFAR100_REQUIRED_FILES)):
+            raise RuntimeError("Extraction failed; missing required CIFAR-100 files.")
+
+        if extracted_dir.exists():
+            shutil.rmtree(extracted_dir)
+
+        os.replace(staged_extracted, extracted_dir)
+
+    print(f"CIFAR-100 ready at: {extracted_dir}")
+    return extracted_dir
 
 def list_directory_split(split_dir: Path, class_names: List[str]) -> Tuple[np.ndarray, np.ndarray]:
     paths: List[str] = []
@@ -442,81 +518,3 @@ def materialize_items(
         images_out.append(xb.numpy())
         labels_out.append(yb.numpy())
     return np.concatenate(images_out), np.concatenate(labels_out)
-
-# ===========================
-def ensure_cifar100(root: str | Path = "./data") -> Path:
-    """Ensures CIFAR-100 dataset is downloaded, verified, and extracted."""
-
-    CIFAR100_MD5 = "eb9058c3a382ffc7106e4002c42a8d85"
-    CIFAR100_REQUIRED_FILES = ("train", "test", "meta")
-    CIFAR100_MIRRORS = [
-        "https://huggingface.co/datasets/nakroy/cifar100-python/resolve/main/cifar-100-python.tar.gz",
-        "https://data.brainchip.com/dataset-mirror/cifar100/cifar-100-python.tar.gz"
-    ]
-
-    cifar100_dir = Path(root).resolve() / "cifar100"
-    extracted_dir = cifar100_dir / "cifar-100-python"
-    archive_path = cifar100_dir / "cifar-100-python.tar.gz"
-
-    # 1. Quick check: Return if already extracted and valid
-    if extracted_dir.is_dir() and all((extracted_dir / f).is_file() for f in CIFAR100_REQUIRED_FILES):
-        return extracted_dir
-
-    cifar100_dir.mkdir(parents=True, exist_ok=True)
-
-    # 2. Check existing archive MD5 or download from mirrors
-    def is_archive_valid(path: Path) -> bool:
-        if not path.is_file():
-            return False
-        digest = hashlib.md5()
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
-                digest.update(chunk)
-        return digest.hexdigest() == CIFAR100_MD5
-
-    if not is_archive_valid(archive_path):
-        archive_path.unlink(missing_ok=True)
-        downloaded = False
-        for url in CIFAR100_MIRRORS:
-            try:
-                print(f"Downloading CIFAR-100 from mirror: {url}")
-                urllib.request.urlretrieve(url, archive_path)
-                if is_archive_valid(archive_path):
-                    downloaded = True
-                    break
-                else:
-                    print("MD5 mismatch; trying next mirror...")
-                    archive_path.unlink(missing_ok=True)
-            except Exception as e:
-                print(f"Failed to download from {url}: {e}")
-                archive_path.unlink(missing_ok=True)
-
-        if not downloaded:
-            raise RuntimeError("Failed to download a valid CIFAR-100 archive from all mirrors.")
-
-    # 3. Safe extraction to a temporary directory before replacing target
-    print(f"Extracting CIFAR-100 into: {cifar100_dir}")
-    with tempfile.TemporaryDirectory(prefix="cifar100_tmp_", dir=cifar100_dir) as tmp_dir:
-        staging_dir = Path(tmp_dir)
-
-        with tarfile.open(archive_path, "r:gz") as tar:
-            for member in tar.getmembers():
-                if "\\" in member.name or PurePosixPath(member.name).is_absolute() or ".." in PurePosixPath(member.name).parts:
-                    raise RuntimeError(f"Unsafe path in archive: {member.name}")
-                dest = (staging_dir / member.name).resolve()
-                if not dest.is_relative_to(staging_dir.resolve()):
-                    raise RuntimeError(f"Path traversal detected: {member.name}")
-
-            tar.extractall(staging_dir)
-
-        staged_extracted = staging_dir / "cifar-100-python"
-        if not (staged_extracted.is_dir() and all((staged_extracted / f).is_file() for f in CIFAR100_REQUIRED_FILES)):
-            raise RuntimeError("Extraction failed; missing required CIFAR-100 files.")
-
-        if extracted_dir.exists():
-            shutil.rmtree(extracted_dir)
-
-        os.replace(staged_extracted, extracted_dir)
-
-    print(f"CIFAR-100 ready at: {extracted_dir}")
-    return extracted_dir
