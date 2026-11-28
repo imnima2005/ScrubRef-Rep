@@ -32,17 +32,17 @@ class ExperimentConfig:
         "imagenet100": (0,),
     })
 
-    seeds: Tuple[int, ...] = (42, 52, 62)
+    seeds: Tuple[int, ...] = (42,)
     output_is_logits: Optional[bool] = None
     require_original_checkpoint: bool = False 
     fallback_architecture: str = "resnet18"
 
-    batch_size: int = 64
-    eval_batch_size: int = 128
-    data_parallel_calls: int = 2
-    data_prefetch_batches: int = 1
-    data_private_threadpool_size: int = 2
-    shuffle_buffer: int = 4096
+    batch_size: int = 16
+    eval_batch_size: int = 16
+    data_parallel_calls: int = 4
+    data_prefetch_batches: int = 2
+    data_private_threadpool_size: int = 4
+    shuffle_buffer: int = 5000
 
     original_epochs: int = 100
     retrain_epochs: int = 100
@@ -58,43 +58,47 @@ class ExperimentConfig:
     scrub_lr: float = 2e-3
     refine_lr: float = 1e-3
 
-    proxy_count: int = 1024
-    proxy_steps: int = 250
+    proxy_count: int = 256
+    proxy_steps: int = 40
     proxy_min_steps: int = 10 
     proxy_check_every: int = 5 
     proxy_target_probability: float = 0.90 
-    proxy_batch_size: int = 32
+    proxy_batch_size: int = 8
     proxy_lr: float = 1.0
     proxy_tv_weight: float = 2e-5
     proxy_l2_weight: float = 1e-6
 
     mixup_alpha: float = 0.2
     kd_temperature: float = 3.0
+
     retain_ce_weight: float = 1.0
     retain_kd_weight: float = 0.8
     retain_feature_weight: float = 0.2
+
     forget_output_weight: float = 1.0
     forget_entropy_weight: float = 0.15
     forget_feature_weight: float = 0.5
 
     head_tail_layers: int = 0
-    representation_tail_layers: int = 12
+    representation_tail_layers: int = 8
     gradient_clip_norm: float = 5.0
     clamp_threshold: float = 0.05
+
     enable_main_method_clamp: bool = False
     enable_main_method_logit_surgery: bool = False
     logit_surgery_shift: float = 6.0
 
     retrain_validation_fraction: float = 0.1
-    probe_train_limit: int = 10000
-    probe_test_limit: int = 5000
-    cka_sample_limit: int = 1500
-    mia_attack_repeats: int = 5
+    probe_train_limit: int = 3000
+    probe_test_limit: int = 1500
+    cka_sample_limit: int = 500
+    mia_attack_repeats: int = 3
 
-    ssd_fisher_batches: int = 40
+    ssd_fisher_batches: int = 10
     ssd_selection_weighting: float = 10.0
     ssd_dampening_constant: float = 1.0
-    unsir_noise_steps: int = 120
+
+    unsir_noise_steps: int = 40
     unsir_impair_lr: float = 0.02
     unsir_repair_lr: float = 0.01
 
