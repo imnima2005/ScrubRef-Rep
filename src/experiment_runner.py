@@ -272,7 +272,7 @@ def v6_resume_report(
 ) -> pd.DataFrame:
     run_dir = seed_dir(cfg, seed)
     rows: List[Dict[str, object]] = []
-    for method in cfg.core_methods:
+    for method in cfg.enabled_methods:
         model_path = method_model_path(run_dir, method)
         utility_path = method_metric_path(run_dir, method, "utility")
         mia_path = method_metric_path(run_dir, method, "mia")
