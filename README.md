@@ -64,11 +64,13 @@ Based on the paper evaluations (using a fixed seed of `42`):
 
 ## Notebooks & Google Colab
 
-The entire experimental pipeline is packaged into a single, checkpoint-safe, reproducible notebook designed to run seamlessly on Google Colab with GPU acceleration.
+The experimental pipeline is provided as a reproducible notebook for Google Colab.
 
-| Notebook | Description | Colab Badge |
-| :--- | :--- | :--- |
-| 01_ScrubRef_Rep_Experimental_Pipeline.ipynb | Complete single-seed (seed=42) unlearning pipeline, comparing ScrubRef variants against full retrain and established baselines (SCRUB, SSD, UNSIR, Bad Teacher, Logit-Clamp, etc.) with CKA, MIA, and ECE auditing. | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/imnima2005/ScrubRef-Rep/blob/main/notebooks/ScrubRef_Rep_Experimental_Pipeline.ipynb) |
+### `01_ScrubRef_Rep_Experimental_Pipeline.ipynb`
+
+Runs the single-seed (seed 42) evaluation pipeline for ScrubRef-Head and ScrubRef-Rep, along with retraining and baseline methods. It also includes MIA and representation audits.
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/imnima2005/ScrubRef-Rep/blob/main/notebooks/ScrubRef_Rep_Experimental_Pipeline.ipynb)
 
 ## Running an Experiment
 To run the experiments yourself:
