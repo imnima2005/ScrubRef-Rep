@@ -40,8 +40,8 @@ data_prefetch_batches: 2
 data_private_threadpool_size: 4
 shuffle_buffer: 5000
 
-original_epochs: 3 #100
-retrain_epochs: 3 # 3
+original_epochs: 100
+retrain_epochs: 20
 baseline_epochs: 3
 scrub_epochs: 3
 refine_epochs: 3
@@ -54,7 +54,7 @@ baseline_lr: 1.0e-3
 scrub_lr: 2.0e-3
 refine_lr: 1.0e-3
 
-proxy_count: 128
+proxy_count: 256
 proxy_steps: 40
 proxy_min_steps: 10
 proxy_check_every: 5
