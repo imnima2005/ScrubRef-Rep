@@ -27,30 +27,30 @@ src/
 ```
 
 ## Component Descriptions
-1. Core Framework
-- scrubref.py: Implements the proposed two-phase method:
-    1. Scrubbing Phase: Combines generative proxy synthesis, masked knowledge distillation, and feature-space structural objectives.
-    2. Refinement Phase: Retained-only utility recovery.
-- proxy_generation.py: Handles proxy generation targeting the forgotten distribution without accessing raw forget-class data.
-- representation_audit.py: Audits deep latent representations before and after unlearning to verify representational erasure.
+1. **Core Framework**
+    - **scrubref.py**: Implements the proposed two-phase method:
+        1. Scrubbing Phase: Combines generative proxy synthesis, masked knowledge distillation, and feature-space structural objectives.
+        2. Refinement Phase: Retained-only utility recovery.
+    - **proxy_generation.py**: Handles proxy generation targeting the forgotten distribution without accessing raw forget-class data.
+    - **representation_audit.py**: Audits deep latent representations before and after unlearning to verify representational erasure.
 
-2. Baselines (baselines/)
-- simple.py: Standard reference baselines (Retrain from scratch, Fine-tuning, NegGrad, Random Labeling).
-- distillation.py: Distillation-based unlearning baselines.
-- ssd.py: Selective Synaptic Dampening for parameter importance dampening.
-- unsir.py: Noise-based unlearning via error-minimizing proxies.
+2. **Baselines (baselines/)**
+    - **simple.py**: Standard reference baselines (Retrain from scratch, Fine-tuning, NegGrad, Random Labeling).
+    - **distillation.py**: Distillation-based unlearning baselines.
+    - **ssd.py**: Selective Synaptic Dampening for parameter importance dampening.
+    - **unsir.py**: Noise-based unlearning via error-minimizing proxies.
 
-3. Pipeline & Orchestration
-- config.py: Strongly typed dataclasses representing experiment configurations loaded from configs/*.yaml.
-- context.py: Tracks runtime state (active method name, current output paths, batch caps) without global side effects.
-- experiment_runner.py: Executes benchmarking suites across multiple seeds and methods.
+3. **Pipeline & Orchestration**
+    - **config.py**: Strongly typed dataclasses representing experiment configurations loaded from configs/*.yaml.
+    - **context.py**: Tracks runtime state (active method name, current output paths, batch caps) without global side effects.
+    - **experiment_runner.py**: Executes benchmarking suites across multiple seeds and methods.
 
-4. Data, Models & Training
-- data_loader.py: Splits datasets into retain/forget splits and prepares deterministic PyTorch DataLoader instances.
-- models.py: Instantiates supported backbones (ResNet, ViT, etc.) and model surgery utilities.
-- training.py: Core optimization loops, learning rate schedulers, and standard empirical training routines.
+4. **Data, Models & Training**
+    - **data_loader.py**: Splits datasets into retain/forget splits and prepares deterministic PyTorch DataLoader instances.
+    - **models.py**: Instantiates supported backbones (ResNet, ViT, etc.) and model surgery utilities.
+    - **training.py**: Core optimization loops, learning rate schedulers, and standard empirical training routines.
 
-5. Evaluation & Utilities
-- metrics.py: Computes utility metrics (Retain/Forget accuracy, Test accuracy) and membership inference attack (MIA ROC-AUC) scores.
-- reporting.py: Formats evaluation metrics into structured CSVs, markdown tables, and LaTeX reports.
-- utils.py: Reproducibility helpers (seed pinning, hardware configuration, checkpoint loading).
+5. **Evaluation & Utilities**
+    - **metrics.py**: Computes utility metrics (Retain/Forget accuracy, Test accuracy) and membership inference attack (MIA ROC-AUC) scores.
+    - **reporting.py**: Formats evaluation metrics into structured CSVs, markdown tables, and LaTeX reports.
+    - **utils.py**: Reproducibility helpers (seed pinning, hardware configuration, checkpoint loading).
