@@ -79,6 +79,8 @@ def ssd_baseline(
         split.forget_train_items,
         split.forget_train_labels,
         bundle,
+        cfg,
+        ctx,
         output_is_logits,
         cfg.batch_size,
         cfg.ssd_fisher_batches,

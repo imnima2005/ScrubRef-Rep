@@ -90,7 +90,7 @@ def build_single_seed_publication_package(
     cfg: ExperimentConfig,
     seed: int = 42,
 ) -> dict:
-    METHOD_ORDER = list(cfg.core_methods)
+    METHOD_ORDER = list(cfg.enabled_methods)
     run_dir = seed_dir(cfg, seed)
     aggregate_dir = experiment_dir(cfg) / "aggregate_seed42"
     figure_dir = aggregate_dir / "figures"
